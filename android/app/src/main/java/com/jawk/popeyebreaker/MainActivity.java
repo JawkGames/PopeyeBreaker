@@ -1,6 +1,7 @@
 package com.jawk.popeyebreaker;
 
 import android.os.Bundle;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -10,6 +11,23 @@ public class MainActivity extends BridgeActivity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         immersive();
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if (getBridge() == null || getBridge().getWebView() == null) {
+                    fallback();
+                    return;
+                }
+                getBridge().getWebView().evaluateJavascript(
+                    "(typeof window.jawkBack === 'function' && window.jawkBack())",
+                    result -> { if (!"true".equals(result)) fallback(); }
+                );
+            }
+            private void fallback() {
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+                setEnabled(true);
+            }
+        });
     }
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);

@@ -1,1 +1,24 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#102d43"><link rel="icon" type="image/png" href="favicon.png"><title>Popeye Breaker • Harbor Breaker</title><link rel="stylesheet" href="style.css"></head><body><main id="app"><canvas id="world" aria-label="3D cargo block breaker"></canvas><div id="vignette"></div><header id="hud" hidden><button id="pause" aria-label="Pause">Ⅱ</button><div class="status"><div id="stage-label">STAGE 1</div><div id="hearts"></div></div><div class="meter"><div><span id="paint-count"></span><span id="timer"></span></div><div class="meter-track"><i id="paint-bar"></i></div><small id="boss-count"></small></div><strong id="score">0</strong></header><div id="toast" role="status"></div><section id="screen"><div class="panel jawk-loading"><div id="jawk-loading-cover" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><img class="mono" src="assets/cover.webp" alt=""><img class="colour" src="assets/cover.webp" alt=""></div></div></section><nav id="controls" hidden aria-label="Brick breaker controls"><div id="breaker-controls"><button data-hold="left" aria-label="Move left"><b>←</b><small>LEFT</small></button><button id="launch" data-hold="launch" aria-label="Launch ball"><b>↑</b><small>LAUNCH</small></button><button data-hold="right" aria-label="Move right"><b>→</b><small>RIGHT</small></button></div><button id="power" aria-label="Spinach power shot"><span>✦</span><b id="power-num">2</b><small id="power-text">SPINACH</small></button></nav><aside id="hint" hidden>DRAG / A D · Z LAUNCH · SPACE SPINACH</aside></main><script src="main.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#12345e"><link rel="icon" type="image/png" href="favicon.png"><link rel="preload" as="image" href="assets/loading.webp">
+<title>Popeye Breaker • Harbor Breaker</title><link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="load"><main id="app">
+<canvas id="world" aria-label="3D nautical cargo breaker"></canvas><div id="vignette"></div>
+<header id="hud" class="topbar" hidden>
+  <div class="bar">
+    <div class="left"><button id="pause" class="round" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4V20M17 4V20" stroke-width="5" fill="none"/></svg></button><div id="hearts"></div></div>
+    <div id="points"></div><div class="wallet"><span class="money" id="hud-coins"></span><div id="hud-sound"></div></div>
+  </div>
+  <div id="blocks"><div id="block-count"></div><div class="meter"><i id="block-bar"></i></div><div id="effects"></div></div>
+</header>
+<div id="toast" role="status" aria-live="polite"></div>
+<section id="screen"><div class="jawk-loading"><div id="jawk-loading-cover" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><img class="mono" src="assets/loading.webp" alt=""><img class="colour" src="assets/loading.webp" alt=""></div></div></section>
+<nav id="controls" hidden aria-label="Brick breaker controls">
+  <div id="move-controls"><button id="move-left" type="button" data-hold="left" aria-label="Move left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6L5 12 11 18" stroke-width="3.5" fill="none"/></svg><small>LEFT</small></button><button id="move-right" type="button" data-hold="right" aria-label="Move right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12H19M13 6L19 12 13 18" stroke-width="3.5" fill="none"/></svg><small>RIGHT</small></button></div>
+  <div id="action-controls"><button id="launch" type="button" data-hold="launch" class="gold" aria-label="Launch ball"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11L12 4 19 11" stroke-width="3.3" fill="none"/></svg><small>LAUNCH</small></button><button id="power" type="button" class="green" aria-label="Spinach power"><span>✦</span><b id="power-num">2</b><small id="power-text">SPINACH</small></button></div>
+</nav>
+<aside id="hint" hidden>A / D · ← → · Z LAUNCH · SPACE SPINACH</aside></main><script src="main.js"></script></body>
+</html>

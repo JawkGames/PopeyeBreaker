@@ -2,24 +2,90 @@ import {Capacitor} from "@capacitor/core";
 import {AdMob,InterstitialAdPluginEvents as I,RewardAdPluginEvents as R,RewardInterstitialAdPluginEvents as RI} from "@capacitor-community/admob";
 import {ADS,AD_RULES} from "./config.js";
 import {audioDuck} from "./audio.js";
+// Separate app IDs remain exactly as configured for Android/iOS. Web ads are only a labelled simulation.
 const native=Capacitor.isNativePlatform(),platform=Capacitor.getPlatform(),ids=ADS[platform],test=new URLSearchParams(location.search).has("testads");
-let ready={rewarded:false,interstitial:false,rewardedInterstitial:false},pending=null,granted=false,lastShown=performance.now(),lastReward=-1e9,initialized=false,consentAllowed=false;
+const types={
+ rewarded:{prepare:"prepareRewardVideoAd",show:"showRewardVideoAd",dismiss:R.Dismissed,fail:R.FailedToShow,reward:R.Rewarded},
+ rewardedInterstitial:{prepare:"prepareRewardInterstitialAd",show:"showRewardInterstitialAd",dismiss:RI.Dismissed,fail:RI.FailedToShow,reward:RI.Rewarded},
+ interstitial:{prepare:"prepareInterstitial",show:"showInterstitial",dismiss:I.Dismissed,fail:I.FailedToShow}
+};
+const state=Object.fromEntries(Object.keys(types).map(k=>[k,{ready:false,loading:false,retry:0,timer:null}]));
+let initialized=false,initPromise=null,eventsBound=false,consentAllowed=false,privacyRequired=false,pending=null,lastShown=performance.now(),lastReward=-Infinity;
 const live=()=>native&&!!ids?.app;
-async function load(kind){if(!initialized||!consentAllowed||!ids?.[kind])return;try{const opts={adId:ids[kind],isTesting:test,npa:true};await (kind==="rewarded"?AdMob.prepareRewardVideoAd(opts):kind==="rewardedInterstitial"?AdMob.prepareRewardInterstitialAd(opts):AdMob.prepareInterstitial(opts));ready[kind]=true}catch{ready[kind]=false}}
-function finish(kind,earned){if(!pending||pending.kind!==kind)return;const cb=pending.cb;pending=null;audioDuck(false);if(earned||kind==="interstitial"){lastShown=performance.now();if(kind!=="interstitial")lastReward=lastShown;}cb(earned);load(kind);}
-export async function initAds(){if(!live())return;try{
- const c=await AdMob.requestConsentInfo();let info=c;if(c?.isConsentFormAvailable&&c?.status==="REQUIRED")info=await AdMob.showConsentForm();
- consentAllowed=info?.canRequestAds===true;if(!consentAllowed)return;
- await AdMob.initialize({initializeForTesting:test});initialized=true;
- await AdMob.addListener(I.Dismissed,()=>finish("interstitial",true));await AdMob.addListener(I.FailedToShow,()=>finish("interstitial",false));
- await AdMob.addListener(R.Rewarded,()=>{if(pending?.kind==="rewarded")granted=true});
- await AdMob.addListener(R.Dismissed,()=>finish("rewarded",granted));await AdMob.addListener(R.FailedToShow,()=>finish("rewarded",false));
- await AdMob.addListener(RI.Rewarded,()=>{if(pending?.kind==="rewardedInterstitial")granted=true});await AdMob.addListener(RI.Dismissed,()=>finish("rewardedInterstitial",granted));await AdMob.addListener(RI.FailedToShow,()=>finish("rewardedInterstitial",false));load("rewarded");load("interstitial");load("rewardedInterstitial");
- }catch{consentAllowed=false;}}
-export const privacy=async()=>{if(live())try{await AdMob.showPrivacyOptionsForm();}catch{}};
-export const available=(kind)=>native?Boolean(ready[kind]):true;
+function clearRetry(s){if(s.timer!==null)clearTimeout(s.timer);s.timer=null}
+async function load(kind){
+ const s=state[kind],t=types[kind];if(!s||!initialized||!consentAllowed||!ids?.[kind]||s.ready||s.loading||s.timer!==null||pending?.kind===kind)return;
+ s.loading=true;
+ try{
+   await AdMob[t.prepare]({adId:ids[kind],isTesting:test,npa:true});s.ready=consentAllowed;s.retry=0;
+ }catch{
+   s.ready=false;s.retry=Math.min(300000,s.retry?s.retry*2:30000);
+   if(consentAllowed)s.timer=setTimeout(()=>{s.timer=null;load(kind)},s.retry);
+ }finally{s.loading=false}
+}
+function finish(kind,failed=false){
+ if(!pending||pending.kind!==kind)return;
+ const p=pending;pending=null;clearTimeout(p.timer);audioDuck(false);
+ const earned=!failed&&(kind==="interstitial"||p.earned===true);lastShown=performance.now();if(kind!=="interstitial")lastReward=lastShown;
+ try{p.cb(earned)}finally{load(kind)}
+}
+async function bindEvents(){
+ if(eventsBound)return;
+ for(const [k,t] of Object.entries(types)){
+  await AdMob.addListener(t.dismiss,()=>finish(k));
+  await AdMob.addListener(t.fail,()=>finish(k,true));
+  if(t.reward)await AdMob.addListener(t.reward,()=>{if(pending?.kind===k)pending.earned=true});
+ }
+ eventsBound=true;
+}
+async function updateConsent(showIfRequired){
+ const c=await AdMob.requestConsentInfo();let info=c;
+ if(showIfRequired&&c?.isConsentFormAvailable&&c?.status==="REQUIRED")info=await AdMob.showConsentForm();
+ privacyRequired=(info?.privacyOptionsRequirementStatus??c?.privacyOptionsRequirementStatus)==="REQUIRED";
+ consentAllowed=info?.canRequestAds===true;
+ if(!consentAllowed)for(const s of Object.values(state)){s.ready=false;clearRetry(s)}
+ return consentAllowed;
+}
+export function initAds(){
+ if(!live())return Promise.resolve();
+ if(initPromise)return initPromise;
+ initPromise=(async()=>{try{
+   if(!(await updateConsent(true)))return;
+   if(!initialized){await AdMob.initialize({initializeForTesting:test});await bindEvents();initialized=true}
+   for(const k of Object.keys(types))load(k);
+ }catch{consentAllowed=false}finally{initPromise=null}})();
+ return initPromise;
+}
+export const privacyAvailable=()=>live();
+export async function privacy(){
+ if(!live()||pending)return false;
+ audioDuck(true);
+ try{
+   await AdMob.showPrivacyOptionsForm();await updateConsent(false);
+   if(consentAllowed){if(!initialized){await AdMob.initialize({initializeForTesting:test});await bindEvents();initialized=true}for(const k of Object.keys(types))load(k)}
+   return true;
+ }catch{return false}finally{audioDuck(false)}
+}
+export const available=kind=>!!types[kind]&&(!native||Boolean(consentAllowed&&state[kind]?.ready));
 export const busy=()=>!!pending;
-export function show(kind,cb){if(pending)return cb(false);if(!available(kind))return cb(false);pending={kind,cb};granted=false;audioDuck(true);
- if(!native){const a=document.createElement("div");a.id="ad-overlay";a.innerHTML='<div><small>WEB TEST • NO REAL AD</small><h2>'+ (kind!=="interstitial"?"Rewarded video":"Interstitial")+'</h2><div class="ad-progress"></div><button id="ad-close">Cancel</button></div>';document.body.append(a);let done=false;const close=(b)=>{if(done)return;done=true;clearTimeout(t);a.remove();finish(kind,b)};let t=setTimeout(()=>close(true),1300);document.getElementById("ad-close").onclick=()=>close(false);return;}
- ready[kind]=false;const p=kind==="rewarded"?AdMob.showRewardVideoAd({adId:ids.rewarded}):kind==="rewardedInterstitial"?AdMob.showRewardInterstitialAd({adId:ids.rewardedInterstitial}):AdMob.showInterstitial({adId:ids.interstitial});p.catch(()=>finish(kind,false));}
-export function between(cleared,cb){const n=performance.now();if(cleared<AD_RULES.freeStages||n-lastShown<AD_RULES.gap*1000||n-lastReward<AD_RULES.quiet*1000||!available("interstitial"))return cb();show("interstitial",()=>cb());}
+export function show(kind,cb){
+ if(!types[kind]||pending)return cb(false);
+ if(!available(kind)){load(kind);return cb(false)}
+ pending={kind,cb,earned:false,timer:null};audioDuck(true);
+ if(!native){
+   const a=document.createElement("div");a.id="ad-overlay";
+   a.innerHTML='<div><small>WEB TEST • NO REAL AD</small><h2>'+(kind==="interstitial"?"Interstitial":"Rewarded video")+'</h2><div class="ad-progress"></div><button id="ad-close">Cancel</button></div>';
+   document.body.append(a);let done=false;
+   const close=ok=>{if(done)return;done=true;clearTimeout(t);a.remove();if(pending?.kind===kind)pending.earned=ok;finish(kind,!ok)};
+   const t=setTimeout(()=>close(true),1300);document.getElementById("ad-close").onclick=()=>close(false);return;
+ }
+ state[kind].ready=false;
+ // No reward on dismissal, SDK timeout or failure unless the actual reward event arrived.
+ pending.timer=setTimeout(()=>finish(kind,true),150000);
+ try{Promise.resolve(AdMob[types[kind].show]({adId:ids[kind]})).catch(()=>finish(kind,true))}
+ catch{finish(kind,true)}
+}
+export function between(cleared,cb){
+ const now=performance.now();if(cleared<AD_RULES.freeStages||now-lastShown<AD_RULES.gap*1000||now-lastReward<AD_RULES.quiet*1000||!available("interstitial"))return cb();
+ show("interstitial",()=>cb());
+}

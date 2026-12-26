@@ -2,7 +2,7 @@
 import { T } from "./core.js";
 import { clay } from "./clay.js";
 import { head, model, skinned } from "./models.js";
-import { OUTFITS } from "../config.js";
+import { SUITS, DYES } from "../config.js";
 import { sin, cos, abs, max, min, clamp, PI, TAU, smooth, mix } from "../sim/util.js";
 
 const E = new T.Euler(), QT = new T.Quaternion(), HEAD = { s: 0.45, p: [0.012, -0.262, 0.085] };
@@ -30,10 +30,12 @@ export class Hero {
     this.t = 0; this.phase = 0; this.yaw = 1; this.spin = 0; this.grow = [1, 1]; this.blink = 2;
     this.wear(outfit);
   }
-  wear(id) {
-    const o = OUTFITS.find((x) => x.id === id) || OUTFITS[0]; if (this.outfit === o.id) return; this.outfit = o.id;
-    o.c.forEach((c, i) => this.mat.userData.uni.uSlot.value[i + 1].set(c));
-    if (this.hat) this.skull.remove(this.hat); this.hat = model("hat_" + o.hat, this.mat); this.skull.add(this.hat); this.pipe.visible = o.hat !== "helmet";
+  wear(look) {
+    const [si=0,di=0]=Array.isArray(look)?look:[0,0],o=SUITS[si]||SUITS[0],key=si+"-"+di;
+    if(this.outfit===key)return;this.outfit=key;
+    o.c.forEach((c,i)=>this.mat.userData.uni.uSlot.value[i+1].set(i===0&&DYES[di]?.c?DYES[di].c:c));
+    if(this.hatName!==o.hat){if(this.hat)this.skull.remove(this.hat);this.hat=model("hat_"+o.hat,this.mat);this.skull.add(this.hat);this.hatName=o.hat}
+    this.pipe.visible=o.hat!=="helmet";
   }
   /** Joint target: Euler for shoulders, hips, spine; a single bend angle for elbows and knees. */
   set(b, x = 0, y = 0, z = 0) { this.pose[b].setFromEuler(E.set(x, y, z)); }
@@ -46,6 +48,14 @@ export class Hero {
     this.phase += dt * (3.6 + v * 1.75); const p = this.phase, S = sin(p), Co = cos(p);
     this.set("hips"); this.set("spine"); this.set("chest"); this.set("neck"); this.set("head");
     switch (st) {
+      case "steer": {
+        const sway=clamp((h.vx||0)/13,-1,1),b=sin(t*3.1);
+        this.leg("L",.22,.32,.12);this.leg("R",.15,.27,.12);
+        this.arm("L",-.78+sway*.13,.22,1.12);this.arm("R",-.78-sway*.13,.22,1.12);
+        this.set("hips",.10,0,-sway*.10);this.set("spine",.12,0,-sway*.15);
+        this.set("chest",.02,sway*.12,-sway*.08);this.set("head",-.43,-sway*.30,b*.035);
+        yaw=h.yaw??PI;lift=b*.012;rate=20;break;
+      }
       case "run": {
         const k = clamp(v / 5.7, 0.35, 1.15);
         this.leg("L", S * 0.95 * k + 0.12, max(0, -Co) * 1.45 * k + 0.12, 0, S * -0.25); this.leg("R", -S * 0.95 * k + 0.12, max(0, Co) * 1.45 * k + 0.12, 0, S * 0.25);
