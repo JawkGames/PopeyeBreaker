@@ -1,0 +1,2 @@
+# HARBOR BREAKER
+30 original brick breaking boards, six regions, six captain challenge layouts. Move paddle horizontally, launch and bounce a steel arcade ball; angle depends on paddle contact position. Durable reinforced bricks, power drops (wide, multiball, extra ball, slow), spinach temporarily pierces bricks and widens paddle. Full clearing, progressive campaign, stars, wardrobe, original 3D materials and native monetization.
